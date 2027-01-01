@@ -1,0 +1,39 @@
+name: Release Extension
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Package Chrome extension zip
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          ZIP_NAME="notion2x-${TAG}.zip"
+          zip -r "${ZIP_NAME}" manifest.json icons src README.md -x "*.DS_Store"
+          echo "ZIP_NAME=${ZIP_NAME}" >> "$GITHUB_ENV"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          cat <<'NOTES' > release-notes.md
+          notion2x首个正式版本发布，支持从公开发布的Notion网页解析结构化内容与图片，一键导入到X。
+
+          主要特性包括API直连与DOM实时抓取双解析引擎，支持Thread连推、单条与Premium长推以及X Articles富文本三种发布形态，提供自动标题层级适配、封面图上传、大图压缩转码、表格与代码块转高清卡片图、内容块筛选以及Markdown导出能力。
+
+          下载本页附件中的压缩包并解压，打开Chrome扩展程序管理页开启开发者模式，点击加载已解压的扩展程序选择解压后的文件夹即可使用。
+          NOTES
+          gh release create "${TAG}" "${ZIP_NAME}" \
+            --title "notion2x ${TAG}" \
+            --notes-file release-notes.md

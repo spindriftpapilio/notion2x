@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>notion2x</title>
+  <link rel="stylesheet" href="sidepanel.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <img src="../icons/icon32.png" alt="Logo" class="brand-logo" />
+        <div class="brand-text">
+          <span class="brand-title">notion2x</span>
+          <span class="brand-sub" id="tabContextBadge">就绪</span>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="btnToggleSettings" class="icon-btn" title="设置与 X 页面诊断">⚙</button>
+        <button id="btnRefreshTab" class="icon-btn" title="刷新当前标签页状态">↻</button>
+      </div>
+    </header>
+
+    <main class="main">
+      <!-- Collapsible Settings & X Diagnostics Drawer -->
+      <section id="settingsPanel" class="card settings-card hidden">
+        <div class="settings-title">偏好设置与页面诊断</div>
+        <div class="settings-checks">
+          <label class="check-item">
+            <input type="checkbox" id="optFloatingBtn" checked />
+            <span>在 Notion 页面右下角显示悬浮按钮</span>
+          </label>
+          <label class="check-item">
+            <input type="checkbox" id="optCjkSpacing" />
+            <span>中英文/数字之间自动补空格</span>
+          </label>
+        </div>
+        <div class="settings-actions">
+          <button id="btnDiagnoseX" class="btn btn-secondary">检测当前 X 页面控件</button>
+          <button id="btnClearData" class="btn btn-secondary">清空历史与缓存</button>
+        </div>
+        <div id="diagnoseResult" class="diag-box hidden"></div>
+      </section>
+      <!-- Source Input Card -->
+      <section class="card source-card">
+        <div class="input-row">
+          <input
+            type="url"
+            id="notionUrlInput"
+            class="text-input"
+            placeholder="粘贴 Notion 公开页链接 (https://*.notion.site/...)"
+            autocomplete="off"
+          />
+          <button id="btnParseUrl" class="btn btn-primary">解析</button>
+        </div>
+
+        <div class="source-actions">
+          <button id="btnExtractTab" class="btn btn-secondary btn-full">
+            抓取当前打开的 Notion 页面
+          </button>
+        </div>
+
+        <div id="historyContainer" class="history-bar hidden">
+          <span class="history-label">最近：</span>
+          <div id="historyList" class="history-list"></div>
+        </div>
+      </section>
+
+      <!-- Loading Banner -->
+      <section id="loadingBanner" class="loading-banner hidden">
+        <span class="spinner"></span>
+        <span id="loadingText">正在解析 Notion 页面...</span>
+      </section>
+
+      <!-- Empty State -->
+      <section id="emptyState" class="empty-state">
+        <div class="empty-title">从 Notion 公开页一键导入 X</div>
+        <p class="empty-desc">
+          支持任意 Notion Publish 公开链接与自定义域名页面。自动提取结构化段落、代码块、列表与图片，一键生成 Thread 连推、长推文或 X Articles 富文本。
+        </p>
+        <ul class="empty-tips">
+          <li>直接粘贴 <code>*.notion.site</code> 链接点击「解析」</li>
+          <li>或在已打开的 Notion 页面点击「抓取当前打开的 Notion 页面」</li>
+          <li>导入时会自动填入 X 编辑器并上传图片，不自动发布</li>
+        </ul>
+      </section>
+
+      <!-- Document Workspace -->
+      <div id="workspace" class="workspace hidden">
+        <!-- Document Overview -->
+        <section class="card doc-card">
+          <div class="doc-header">
+            <input type="text" id="docTitleInput" class="doc-title-input" placeholder="文章标题" />
+            <span id="docEngineBadge" class="badge">API</span>
+          </div>
+          <div class="doc-stats" id="docStats">0 块 · 0 字 · 0 图</div>
+
+          <!-- Image Selector Drawer -->
+          <div id="imageManager" class="image-manager hidden">
+            <div class="image-manager-header">
+              <span id="imageManagerTitle">文章图片 (0)</span>
+              <div class="image-manager-actions">
+                <button id="btnSelectAllImgs" class="link-btn">全选</button>
+                <button id="btnDeselectAllImgs" class="link-btn">全不选</button>
+              </div>
+            </div>
+            <div id="imageStrip" class="image-strip"></div>
+          </div>
+
+          <!-- Block Filter Collapsible Drawer -->
+          <details id="blockFilterDrawer" class="drawer">
+            <summary class="drawer-summary">
+              <span id="blockFilterSummary">筛选内容块（已全选）</span>
+            </summary>
+            <div class="drawer-toolbar">
+              <button id="btnSelectAllBlocks" class="link-btn">全选</button>
+              <button id="btnInvertBlocks" class="link-btn">反选</button>
+            </div>
+            <div id="blockFilterList" class="block-filter-list"></div>
+          </details>
+        </section>
+
+        <!-- Mode Tabs -->
+        <nav class="mode-tabs" role="tablist">
+          <button class="mode-tab active" data-mode="thread" role="tab">Thread 连推</button>
+          <button class="mode-tab" data-mode="single" role="tab">单条 / 长推</button>
+          <button class="mode-tab" data-mode="article" role="tab">X Articles</button>
+        </nav>
+
+        <!-- Mode Options -->
+        <section class="card options-card" id="optionsCard">
+          <div class="options-grid" id="threadOptionsRow">
+            <label class="field">
+              <span>每条上限</span>
+              <select id="optMaxChars" class="select-input">
+                <option value="280" selected>280 (标准推文)</option>
+                <option value="500">500 (中篇连推)</option>
+                <option value="1000">1000 (长连推)</option>
+                <option value="4000">4000 (Premium 长推)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>序号标记</span>
+              <select id="optNumbering" class="select-input">
+                <option value="suffix" selected>末尾 (1/N)</option>
+                <option value="prefix">开头 (1/N)</option>
+                <option value="none">不加序号</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="options-grid hidden" id="articleOptionsRow">
+            <label class="field">
+              <span>封面图来源</span>
+              <select id="optCoverMode" class="select-input">
+                <option value="notion" selected>使用 Notion 原封面</option>
+                <option value="first-image">使用文章第 1 张图</option>
+                <option value="none">不上传封面图</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="checkbox-row">
+            <label class="check-item" id="optIncludeTitleWrap">
+              <input type="checkbox" id="optIncludeTitle" checked />
+              <span>包含标题</span>
+            </label>
+            <label class="check-item hidden" id="optNormalizeHeadingsWrap" title="将 Notion 正文的最高级标题（如全是 H2）自动提升适配为 X Articles 主章节标题">
+              <input type="checkbox" id="optNormalizeHeadings" checked />
+              <span>自动适配标题层级</span>
+            </label>
+            <label class="check-item">
+              <input type="checkbox" id="optIncludeImages" checked />
+              <span>导入图片</span>
+            </label>
+            <label class="check-item">
+              <input type="checkbox" id="optIncludeSource" />
+              <span>附原文链接</span>
+            </label>
+            <label class="check-item" title="将 Notion 表格渲染为高清暗黑卡片图片随正文上传">
+              <input type="checkbox" id="optTableToCard" />
+              <span>表格转图</span>
+            </label>
+            <label class="check-item" title="将 Notion 代码块渲染为高亮暗黑卡片图片随正文上传">
+              <input type="checkbox" id="optCodeToCard" />
+              <span>代码转图</span>
+            </label>
+            <label class="check-item" title="重新导入时先清空 X 编辑器里的已有内容，防止重复叠加">
+              <input type="checkbox" id="optClearBeforeImport" checked />
+              <span>导入前清空原内容</span>
+            </label>
+          </div>
+
+          <!-- Thread / Single Post Hook & Closing Templates -->
+          <details id="templateDrawer" class="drawer">
+            <summary class="drawer-summary">首条引导语 &amp; 尾条签名 / Hashtags 模板</summary>
+            <div class="template-fields">
+              <label class="field">
+                <span>首条前缀（Hook）</span>
+                <input type="text" id="optHookPrefix" class="text-input" placeholder="例如：花 3 分钟深度拆解这篇文章：" />
+              </label>
+              <label class="field">
+                <span>尾条签名 / 标签</span>
+                <input type="text" id="optClosingSuffix" class="text-input" placeholder="例如：觉得有帮助欢迎点赞转发 #AI #Agent" />
+              </label>
+            </div>
+          </details>
+        </section>
+
+        <!-- Preview Area: Thread -->
+        <section id="previewThread" class="preview-section">
+          <div class="preview-toolbar">
+            <div class="preview-summary-group">
+              <span id="threadSummary" class="preview-summary">共 0 条推文</span>
+              <span id="threadDirtyBadge" class="dirty-badge hidden">已手动微调</span>
+              <button id="btnResetThread" class="link-btn hidden">重置排版</button>
+            </div>
+            <button id="btnAddTweet" class="link-btn">+ 新增一条</button>
+          </div>
+          <div id="threadList" class="thread-list"></div>
+        </section>
+
+        <!-- Preview Area: Single -->
+        <section id="previewSingle" class="preview-section hidden">
+          <div class="preview-toolbar">
+            <div class="preview-summary-group">
+              <span id="singleCharBadge" class="char-badge">0 / 280</span>
+              <span id="singleDirtyBadge" class="dirty-badge hidden">已手动微调</span>
+              <button id="btnResetSingle" class="link-btn hidden">重置排版</button>
+            </div>
+            <span id="singlePremiumHint" class="hint-text hidden">超出 280 字，需 X Premium 账号发布</span>
+          </div>
+          <textarea id="singleTextArea" class="single-textarea" rows="12"></textarea>
+          <div id="singleImagesPreview" class="tweet-images"></div>
+        </section>
+
+        <!-- Preview Area: X Articles -->
+        <section id="previewArticle" class="preview-section hidden">
+          <div class="preview-toolbar">
+            <span id="articleSummary" class="preview-summary">富文本预览</span>
+            <span class="hint-text">将自动打开 x.com/compose/articles 注入</span>
+          </div>
+          <div id="articlePreviewBox" class="article-preview"></div>
+        </section>
+      </div>
+    </main>
+
+    <!-- Bottom Sticky Action Footer -->
+    <footer id="actionFooter" class="footer hidden">
+      <div id="progressBarWrap" class="progress-wrap hidden">
+        <div class="progress-header">
+          <span id="progressText">准备导入...</span>
+          <button id="btnCancelImport" class="link-btn danger-text">取消</button>
+        </div>
+        <div class="progress-track">
+          <div id="progressFill" class="progress-fill" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <div class="footer-buttons">
+        <button id="btnImportToX" class="btn btn-primary btn-lg">一键导入到 X</button>
+        <button id="btnCopyContent" class="btn btn-secondary" title="复制格式化内容">复制</button>
+        <button id="btnExportMd" class="btn btn-secondary" title="导出标准 Markdown 文件">导 MD</button>
+        <button id="btnDownloadImgs" class="btn btn-secondary" title="打包下载选中图片">下图片</button>
+      </div>
+    </footer>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast hidden"></div>
+  </div>
+
+  <script type="module" src="sidepanel.js"></script>
+</body>
+</html>
